@@ -1,7 +1,7 @@
 import { z } from 'zod';
 
 export const point = z.strictObject({ lat: z.number().min(-85).max(85), lng: z.number().min(-180).max(180) });
-const place = z.union([z.strictObject({ placeId: z.string().max(40) }), point]);
+const place = z.union([z.strictObject({ placeId: z.string().min(1).max(40) }), point]);
 const side = z.number().positive().max(1000);
 const luggage = z.discriminatedUnion('size', [
   z.strictObject({ size: z.enum(['none', 'small', 'medium', 'large']) }),

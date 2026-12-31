@@ -1,7 +1,31 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import { createWorld } from '../server/demo/world.js';
+import { Visitors } from '../server/demo/visitors.js';
 import { straightRoute, TRIP } from './helpers.js';
+
+test('one address cannot push out the others, and a dropped visitor is told', async () => {
+  const dropped = [];
+  const visitors = new Visitors({ routeBetween: straightRoute, notify: () => {}, onDrop: (token) => dropped.push(token), max: 4, maxEach: 2 });
+  const other = await visitors.start('rider', 'b');
+  const mine = [];
+  for (let i = 0; i < 5; i += 1) mine.push(await visitors.start('rider', 'a'));
+  assert.deepEqual(dropped, mine.slice(0, 3));
+  assert.ok(await visitors.find(other));
+});
+
+test('a slow route in one world does not hold up the rest', async () => {
+  const visitors = new Visitors({ routeBetween: straightRoute, notify: () => {} });
+  await visitors.start('rider', 'a');
+  await visitors.start('rider', 'b');
+  const [slow, quick] = [...visitors.worlds.values()];
+  slow.step = () => new Promise(() => {});
+  let steps = 0;
+  quick.step = async () => { steps += 1; };
+  await visitors.tick();
+  await visitors.tick();
+  assert.equal(steps, 2);
+});
 
 async function start(role) {
   const clock = { now: 1_000_000 };

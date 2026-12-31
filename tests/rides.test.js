@@ -134,7 +134,55 @@ test('a ride cannot be finished away from the destination', async () => {
   await t.service.moveDriver(driver.id, resolvePlace(TRIP.from));
   await t.service.start(await t.fresh(driver), ride.code);
   await assert.rejects(t.service.finish(await t.fresh(driver)), /not at the destination/);
-  await assert.rejects(t.service.cancel(await t.fresh(rider)), status(409));
+});
+
+test('nobody is stuck: either side can end a trip under way, and a lost driver ends it too', async () => {
+  for (const how of ['rider', 'driver', 'lost']) {
+    const t = setup();
+    const people = { rider: await t.rider(), driver: await t.driver() };
+    const ride = await t.request(people.rider);
+    await t.service.accept(await t.fresh(people.driver), ride.id);
+    await t.service.moveDriver(people.driver.id, resolvePlace(TRIP.from));
+    await t.service.start(await t.fresh(people.driver), ride.code);
+    if (how === 'lost') {
+      t.clock.now += RULES.lostAfter;
+      await t.service.tick();
+    } else {
+      await t.service.cancel(await t.fresh(people[how]));
+    }
+    for (const person of Object.values(people)) assert.equal((await t.fresh(person)).activeRide, null);
+    const { lastRide } = await t.service.state(people.rider.id);
+    assert.equal(lastRide.endedBy, how);
+    assert.equal(lastRide.path, null);
+    assert.equal(lastRide.approachPath, null);
+    assert.deepEqual((await t.service.state(people.driver.id)).totals, { rides: 0, earned: 0 });
+  }
+});
+
+test('drivers who went offline or got busy give their place to others', async () => {
+  const t = setup();
+  const first = [];
+  for (let i = 0; i < RULES.offersAtOnce; i += 1) first.push(await t.driver(300 + i * 50));
+  const ride = await t.request(await t.rider());
+  const late = await t.driver(900);
+  await t.service.tick();
+  assert.ok(!(await t.store.ride(ride.id)).offeredTo.includes(late.id));
+  await t.store.updateAccount(first[0].id, { online: false });
+  await t.service.tick();
+  assert.ok((await t.store.ride(ride.id)).offeredTo.includes(late.id));
+});
+
+test('a ride is never offered before its rider is linked to it', async () => {
+  const t = setup();
+  const [rider, driver] = [await t.rider(), await t.driver()];
+  const lock = t.store.lock.bind(t.store);
+  t.store.lock = async (id, rideId) => {
+    await t.service.tick();
+    assert.deepEqual((await t.service.state(driver.id)).offers, []);
+    return lock(id, rideId);
+  };
+  await t.request(rider);
+  assert.equal((await t.service.state(driver.id)).offers.length, 1);
 });
 
 test('the driver position reaches that rider and nobody else', async () => {

@@ -2,7 +2,7 @@ import { AppError } from './errors.js';
 import { distance, thin } from './geo.js';
 
 const CACHE_SIZE = 500;
-const MAX_SNAP = 1000; // metres from the chosen spot to the nearest road
+const MAX_SNAP = 250; // metres from the chosen spot to the nearest road. Below the arrival distance, so every trip can be finished
 const COOL_DOWN = 30_000;
 
 /** Used when the route service is busy or down. Marked, so the screens can say so. */
@@ -59,17 +59,16 @@ export function createRoutes({ baseUrl, fetch = globalThis.fetch, gapMs = 1000, 
     const key = [from.lat, from.lng, to.lat, to.lng].map((n) => n.toFixed(4)).join();
     if (cache.has(key)) return cache.get(key);
     if (waiting >= maxWaiting || Date.now() < downUntil) return estimate(from, to);
-    const answer = ask(from, to);
-    cache.set(key, answer);
-    if (cache.size > CACHE_SIZE) cache.delete(cache.keys().next().value);
-    try {
-      return await answer;
-    } catch (error) {
+    // Everyone asking for the same route shares this promise, the estimate included.
+    const answer = ask(from, to).catch((error) => {
       cache.delete(key);
       if (error instanceof AppError) throw error;
       console.warn('Route service:', error.message);
       downUntil = Date.now() + COOL_DOWN;
       return estimate(from, to);
-    }
+    });
+    cache.set(key, answer);
+    if (cache.size > CACHE_SIZE) cache.delete(cache.keys().next().value);
+    return answer;
   };
 }

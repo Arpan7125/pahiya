@@ -3,6 +3,7 @@ import { fileURLToPath } from 'node:url';
 import express from 'express';
 import helmet from 'helmet';
 import { rateLimit } from 'express-rate-limit';
+import proxyAddress from 'proxy-addr';
 import { Server } from 'socket.io';
 import { AppError } from './core/errors.js';
 import { VEHICLES } from './core/fare.js';
@@ -12,6 +13,7 @@ import * as accounts from './core/accounts.js';
 import { Visitors } from './demo/visitors.js';
 import * as schemas from './schemas.js';
 
+const SOCKETS_EACH = 5;
 const WEB = fileURLToPath(new URL('../web/dist', import.meta.url));
 
 /** Sign-in against the database. The demo swaps in Visitors, which has the same find, end and tick. */
@@ -26,13 +28,29 @@ function realPeople(store, service) {
   };
 }
 
+/** At most this many new connections a minute from one address. */
+function connectionLimit(max) {
+  const counts = new Map();
+  setInterval(() => counts.clear(), 60_000).unref();
+  return (address) => {
+    counts.set(address, (counts.get(address) ?? 0) + 1);
+    return counts.get(address) <= max;
+  };
+}
+
 export function createApp({ store = null, routeBetween, trustProxyHops = 0, limits = {} }) {
   const demo = !store;
   const app = express();
   const server = createServer(app);
-  const io = new Server(server, { serveClient: false, maxHttpBufferSize: 10_000 });
+  const mayConnect = connectionLimit(limits.sockets ?? 60);
+  const io = new Server(server, {
+    serveClient: false,
+    maxHttpBufferSize: 10_000,
+    allowRequest: (req, done) => done(null, mayConnect(proxyAddress(req, app.get('trust proxy fn')))),
+  });
+  const hangUp = (token) => io.in(`token ${token}`).disconnectSockets(true);
   const notify = (accountId, event, data) => io.to(accountId).emit(event, data);
-  const people = demo ? new Visitors({ routeBetween, notify }) : realPeople(store, new RideService({ store, routeBetween, notify }));
+  const people = demo ? new Visitors({ routeBetween, notify, onDrop: hangUp }) : realPeople(store, new RideService({ store, routeBetween, notify }));
 
   app.set('trust proxy', trustProxyHops);
   app.disable('x-powered-by');
@@ -73,7 +91,7 @@ export function createApp({ store = null, routeBetween, trustProxyHops = 0, limi
 
   api.get('/config', (req, res) => res.json({ demo, places: PLACES, vehicles: VEHICLES }));
   if (demo) {
-    api.post('/demo', entry, body(schemas.role), async (req, res) => res.status(201).json({ token: await people.start(req.input.role) }));
+    api.post('/demo', entry, body(schemas.role), async (req, res) => res.status(201).json({ token: await people.start(req.input.role, req.ip) }));
   } else {
     api.post('/register', entry, body(schemas.register), async (req, res) => res.status(201).json({ token: await accounts.register(store, req.input) }));
     api.post('/sign-in', entry, body(schemas.signIn), async (req, res) => res.json({ token: await accounts.signIn(store, req.input) }));
@@ -103,7 +121,7 @@ export function createApp({ store = null, routeBetween, trustProxyHops = 0, limi
     // A driver who leaves must not keep getting offers.
     if (req.account.role === 'driver') await req.service.setOnline(req.account, false);
     await people.end(req.token);
-    io.in(`token ${req.token}`).disconnectSockets(true);
+    hangUp(req.token);
     res.json({ ok: true });
   });
   api.post('/quote', only('rider'), routing, body(schemas.quote), async (req, res) => res.json(await req.service.quote(req.input)));
@@ -122,7 +140,7 @@ export function createApp({ store = null, routeBetween, trustProxyHops = 0, limi
   app.use((req, res) => res.status(404).json({ error: 'Not found' }));
   // eslint-disable-next-line no-unused-vars
   app.use((error, req, res, next) => {
-    const status = error instanceof AppError ? error.status : error.type?.startsWith('entity.') ? error.status : 500;
+    const status = error.status >= 400 && error.status < 500 ? error.status : 500;
     if (status === 500) console.error(error);
     res.status(status).json({ error: error instanceof AppError ? error.message : status === 500 ? 'Something went wrong on our side.' : 'The request could not be read.' });
   });
@@ -133,6 +151,7 @@ export function createApp({ store = null, routeBetween, trustProxyHops = 0, limi
     const { token } = socket.handshake.auth;
     const found = typeof token === 'string' && await people.find(token).catch(() => null);
     if (!found) return next(new Error('unauthorized'));
+    if ((io.sockets.adapter.rooms.get(`token ${token}`)?.size ?? 0) >= SOCKETS_EACH) return next(new Error('too many tabs'));
     // Who this is comes from the token, never from what the client says later.
     Object.assign(socket.data, { token, accountId: found.account.id, role: found.account.role });
     return next();
@@ -169,9 +188,18 @@ export function createApp({ store = null, routeBetween, trustProxyHops = 0, limi
     ticking = false;
   }, demo ? 1000 : 3000);
   timer.unref();
+  // A session can run out while its page is open.
+  const sessions = demo ? null : setInterval(async () => {
+    for (const token of new Set([...io.sockets.sockets.values()].map((socket) => socket.data.token))) {
+      const found = await people.find(token).catch(() => true);
+      if (!found) hangUp(token);
+    }
+  }, 5 * 60_000);
+  sessions?.unref();
 
   async function close() {
     clearInterval(timer);
+    clearInterval(sessions);
     await io.close();
   }
   return { app, server, close };

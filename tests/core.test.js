@@ -4,6 +4,7 @@ import { luggageSize, quoteFares } from '../server/core/fare.js';
 import { distance, offset, pointAlong, shareLeft, thin } from '../server/core/geo.js';
 import { createRoutes } from '../server/core/routes.js';
 import { readConfig } from '../server/config.js';
+import { RULES } from '../server/core/rides.js';
 import { CENTRE } from './helpers.js';
 
 test('distances and offsets agree', () => {
@@ -60,19 +61,25 @@ test('when OSRM is down the ride gets an estimate, marked as one', async () => {
   assert.ok(result.distance > distance(CENTRE, far));
 });
 
+test('two people asking for the same route during a failure both get the estimate', async () => {
+  const route = createRoutes({ baseUrl: 'http://osrm', gapMs: 0, fetch: async () => { throw new Error('down'); } });
+  const both = await Promise.all([route(CENTRE, far), route(CENTRE, far)]);
+  assert.deepEqual(both.map((r) => r.estimated), [true, true]);
+});
+
 test('places without a road are refused', async () => {
   const none = createRoutes({ baseUrl: 'http://osrm', gapMs: 0, fetch: answer({ code: 'NoRoute' }) });
   await assert.rejects(none(CENTRE, far), /No road/);
-  const sea = createRoutes({ baseUrl: 'http://osrm', gapMs: 0, fetch: answer({ ...good, waypoints: [{ distance: 9000 }, { distance: 1 }] }) });
+  const sea = createRoutes({ baseUrl: 'http://osrm', gapMs: 0, fetch: answer({ ...good, waypoints: [{ distance: RULES.arrivedWithin }, { distance: 1 }] }) });
   await assert.rejects(sea(CENTRE, far), /too far from a road/);
 });
 
 test('calls to OSRM are spaced out and never pile up', async () => {
   const times = [];
-  const route = createRoutes({ baseUrl: 'http://osrm', gapMs: 60, maxWaiting: 3, fetch: async () => { times.push(Date.now()); return { status: 200, json: async () => good }; } });
+  const route = createRoutes({ baseUrl: 'http://osrm', gapMs: 200, maxWaiting: 3, fetch: async () => { times.push(Date.now()); return { status: 200, json: async () => good }; } });
   const results = await Promise.all([1, 2, 3, 4, 5].map((i) => route(CENTRE, { lat: 12.8 + i / 100, lng: 77.7 })));
   assert.equal(times.length, 3);
-  assert.ok(times[1] - times[0] >= 50 && times[2] - times[1] >= 50);
+  assert.ok(times[1] - times[0] >= 150 && times[2] - times[1] >= 150);
   assert.equal(results.filter((r) => r.estimated).length, 2);
 });
 

@@ -65,11 +65,12 @@ test('without a token there is nothing, and each role keeps to its own actions',
 });
 
 test('bad input gets 400, not a crash', async () => {
-  for (const body of [{}, { ...TRIP, extra: 1 }, { ...TRIP, from: { lat: 999, lng: 0 } }, { ...TRIP, from: { placeId: 'nowhere' } }, { ...TRIP, luggage: { size: 'custom' } }]) {
+  for (const body of [{}, { ...TRIP, extra: 1 }, { ...TRIP, from: { lat: 999, lng: 0 } }, { ...TRIP, from: { placeId: 'nowhere' } }, { ...TRIP, from: { placeId: '' } }, { ...TRIP, luggage: { size: 'custom' } }]) {
     assert.equal((await real.call('/quote', { token: rider, body })).status, 400);
   }
   const broken = await fetch(`${real.url}/api/quote`, { method: 'POST', body: '{', headers: { 'content-type': 'application/json' } });
   assert.equal(broken.status, 400);
+  assert.equal((await real.call('/offers/%E0%A4%A/accept', { token: driver, method: 'POST' })).status, 400);
 });
 
 test('sockets need a token, and the driver position travels to the rider', async () => {
@@ -119,6 +120,16 @@ test('demo: every visitor has a private world and accounts are closed', async ()
   assert.equal((await demo.call('/state', { token: tokens[0] })).body.ride.status, 'requested');
   assert.equal((await demo.call('/state', { token: tokens[1] })).body.ride, null);
   assert.equal((await demo.call('/register', { token: tokens[0], body: { ...person, role: 'rider', email: 'a@example.com' } })).status, 404);
+});
+
+test('sockets are limited per visitor and per address', async () => {
+  const demo = await run({ limits: { sockets: 7 } });
+  const { token } = (await demo.call('/demo', { body: { role: 'rider' } })).body;
+  for (let i = 0; i < 5; i += 1) await once(connect(demo.url, token), 'state');
+  assert.equal((await once(connect(demo.url, token), 'connect_error'))[0].message, 'too many tabs');
+  const other = (await demo.call('/demo', { body: { role: 'rider' } })).body.token;
+  await once(connect(demo.url, other), 'state');
+  await once(connect(demo.url, other), 'connect_error');
 });
 
 test('starting demos is limited per address', async () => {

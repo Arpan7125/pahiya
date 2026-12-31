@@ -33,7 +33,7 @@ export async function createWorld({ role, routeBetween, notify, now = Date.now }
 class World {
   constructor({ routeBetween, notify, now }) {
     this.now = now;
-    this.store = new MemoryStore({ maxRides: 30 });
+    this.store = new MemoryStore({ maxRides: 100 });
     this.service = new RideService({
       store: this.store,
       routeBetween,

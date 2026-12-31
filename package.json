@@ -21,6 +21,7 @@
     "express-rate-limit": "^8.7.6",
     "helmet": "^9.0.0",
     "mongodb": "^8.0.0",
+    "proxy-addr": "^2.0.8",
     "socket.io": "^4.8.4",
     "zod": "^4.6.7"
   },

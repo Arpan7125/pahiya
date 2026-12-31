@@ -51,12 +51,17 @@ export class MemoryStore {
       .map(({ a }) => a));
   }
 
+  async countFree(ids, seenAfter) {
+    return ids.map((id) => this.accounts.get(id)).filter((a) => a?.online && !a.activeRide && a.locationAt >= seenAfter).length;
+  }
+
   async createRide(ride) {
     this.rides.set(ride.id, structuredClone(ride));
-    for (const [id, old] of this.rides) {
-      if (this.rides.size <= this.maxRides) break;
-      if (FINISHED.includes(old.status)) this.rides.delete(id);
-    }
+    if (this.rides.size <= this.maxRides) return;
+    // Completed rides count towards earnings, so they go last.
+    const finished = [...this.rides.values()].filter((old) => FINISHED.includes(old.status));
+    const oldest = finished.find((old) => old.status !== 'completed') ?? finished[0];
+    if (oldest) this.rides.delete(oldest.id);
   }
   async deleteRide(id) { this.rides.delete(id); }
   async ride(id) { return structuredClone(this.rides.get(id) ?? null); }
@@ -89,9 +94,9 @@ export class MemoryStore {
     return structuredClone(ride);
   }
 
-  async requestedRides() { return structuredClone([...this.rides.values()].filter((r) => r.status === 'requested')); }
+  async openRides() { return structuredClone([...this.rides.values()].filter((r) => !FINISHED.includes(r.status))); }
   async offersFor(driverId) {
-    return (await this.requestedRides()).filter((r) => r.offeredTo.includes(driverId) && !r.declinedBy.includes(driverId));
+    return (await this.openRides()).filter((r) => r.status === 'requested' && r.offeredTo.includes(driverId) && !r.declinedBy.includes(driverId));
   }
   async lastFinished(accountId) {
     const mine = [...this.rides.values()].filter((r) => FINISHED.includes(r.status) && (r.riderId === accountId || r.driverId === accountId));

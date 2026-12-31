@@ -68,6 +68,10 @@ export class MongoStore {
     }, NO_ID).limit(limit).toArray();
   }
 
+  countFree(ids, seenAfter) {
+    return this.accounts.countDocuments({ id: { $in: ids }, online: true, activeRide: null, locationAt: { $gte: seenAfter } });
+  }
+
   async createRide(ride) { await this.rides.insertOne({ ...ride }); }
   async deleteRide(id) { await this.rides.deleteOne({ id }); }
   ride(id) { return this.rides.findOne({ id }, NO_ID); }
@@ -85,7 +89,7 @@ export class MongoStore {
     return this.rides.findOneAndUpdate({ id, status: 'accepted', codeTries: { $lt: max } }, { $inc: { codeTries: 1 } }, AFTER);
   }
 
-  requestedRides() { return this.rides.find({ status: 'requested' }, NO_ID).toArray(); }
+  openRides() { return this.rides.find({ status: { $in: ['draft', 'requested', 'accepted', 'ongoing'] } }, NO_ID).toArray(); }
   offersFor(driverId) { return this.rides.find({ status: 'requested', offeredTo: driverId, declinedBy: { $ne: driverId } }, NO_ID).toArray(); }
   lastFinished(accountId) {
     return this.rides.findOne({ status: { $in: FINISHED }, $or: [{ riderId: accountId }, { driverId: accountId }] }, { ...NO_ID, sort: { endedAt: -1 } });

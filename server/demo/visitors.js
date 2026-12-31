@@ -3,17 +3,24 @@ import { createWorld } from './world.js';
 
 /** Private demo data per visitor, dropped after half an hour without use. */
 export class Visitors {
-  constructor({ routeBetween, notify, max = 200, idleMs = 30 * 60 * 1000 }) {
-    Object.assign(this, { routeBetween, notify, max, idleMs });
+  constructor({ routeBetween, notify, onDrop = () => {}, max = 60, maxEach = 8, idleMs = 30 * 60 * 1000 }) {
+    Object.assign(this, { routeBetween, notify, onDrop, max, maxEach, idleMs });
     this.worlds = new Map(); // least recently used first
   }
 
-  async start(role) {
+  drop(token) {
+    if (this.worlds.delete(token)) this.onDrop(token);
+  }
+
+  /** The address is kept only in memory, to stop one visitor from pushing out everyone else. */
+  async start(role, address) {
     const world = await createWorld({ role, routeBetween: this.routeBetween, notify: this.notify });
     const token = randomBytes(32).toString('hex');
+    Object.assign(world, { address, usedAt: Date.now() });
     this.worlds.set(token, world);
-    world.usedAt = Date.now();
-    if (this.worlds.size > this.max) this.worlds.delete(this.worlds.keys().next().value);
+    const mine = [...this.worlds].filter(([, other]) => other.address === address);
+    if (mine.length > this.maxEach) this.drop(mine[0][0]);
+    if (this.worlds.size > this.max) this.drop(this.worlds.keys().next().value);
     return token;
   }
 
@@ -26,12 +33,13 @@ export class Visitors {
     return { service: world.service, account: await world.visitor() };
   }
 
-  async end(token) { this.worlds.delete(token); }
+  async end(token) { this.drop(token); }
 
+  /** Starts a step in every world without waiting, so one slow route cannot freeze the others. */
   async tick() {
-    await Promise.all([...this.worlds].map(async ([token, world]) => {
-      if (Date.now() - world.usedAt > this.idleMs) this.worlds.delete(token);
-      else await world.step().catch((error) => console.warn('Demo step:', error.message));
-    }));
+    for (const [token, world] of this.worlds) {
+      if (Date.now() - world.usedAt > this.idleMs) this.drop(token);
+      else world.step().catch((error) => console.warn('Demo step:', error.message));
+    }
   }
 }

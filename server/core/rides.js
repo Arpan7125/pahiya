@@ -1,9 +1,11 @@
 /**
  * The ride engine: matching, the ride's life, and what each side may see.
  *
- *   requested -> accepted -> ongoing -> completed
- *       |            |
- *       +-> expired  +-> cancelled   (also from requested)
+ *   draft -> requested -> accepted -> ongoing -> completed
+ *
+ * A ride nobody accepts becomes expired. Either side can cancel at any stage,
+ * so nobody is ever stuck in a ride. A draft lasts only until its rider is linked
+ * to it, and drivers never see one.
  *
  * Every step is one conditional write in the store ("accept if still requested"),
  * so two drivers cannot take the same ride and a driver cannot take two.
@@ -20,6 +22,7 @@ export const RULES = {
   offerSeconds: 60,
   locationMaxAge: 60_000,
   arrivedWithin: 300,
+  lostAfter: 10 * 60_000,
   codeTries: 5,
   minTrip: 300,
   maxTrip: 80_000,
@@ -47,6 +50,7 @@ export class RideService {
   async activeRide(account) {
     if (!account.activeRide) return null;
     const ride = await this.store.ride(account.activeRide);
+    if (ride?.status === 'draft') return null;
     if (ride && !FINISHED.includes(ride.status) && (account.role === 'rider' || !ride.driverId || ride.driverId === account.id)) return ride;
     await this.store.unlock(account.id, account.activeRide);
     return null;
@@ -71,7 +75,7 @@ export class RideService {
     const { id, status, vehicle, pickup, destination, luggage, fare, estimated, path, approach, requestedAt, endedAt, endedBy } = ride;
     const view = {
       id, status, vehicle, pickup, destination, luggage, fare, estimated, path, requestedAt, endedAt, endedBy,
-      distance: ride.distance, duration: ride.duration, approachPath: approach?.path ?? null,
+      distance: ride.distance, duration: ride.duration, approachPath: status === 'accepted' ? approach?.path ?? null : null,
     };
     if (role === 'rider') {
       const driver = ride.driverId && await this.store.account(ride.driverId);
@@ -152,7 +156,7 @@ export class RideService {
     if (price.fare !== fare) throw new AppError(409, `The fare changed to ₹${price.fare}. Check it and ask again.`);
 
     const ride = {
-      id: randomUUID(), riderId: rider.id, driverId: null, status: 'requested', vehicle,
+      id: randomUUID(), riderId: rider.id, driverId: null, status: 'draft', vehicle,
       pickup: quote.pickup, destination: quote.destination, luggage: quote.luggage, fare, ...quote.route,
       approach: null, code: String(randomInt(100000, 1000000)), codeTries: 0,
       offeredTo: [], declinedBy: [], requestedAt: this.now(), endedAt: null, endedBy: null,
@@ -165,18 +169,21 @@ export class RideService {
       if (account && !(await this.activeRide(account))) throw new AppError(409, 'Please try again.');
       throw new AppError(409, 'You already have a ride.');
     }
+    const open = await this.store.transition(ride.id, { status: ['draft'] }, { status: 'requested' });
     await this.push(rider.id);
-    await this.beforeOffer(ride);
-    await this.offer(ride);
+    await this.beforeOffer(open);
+    await this.offer(open);
   }
 
   /** Offer the ride to the nearest free drivers with the right vehicle. */
   async offer(ride) {
-    const open = ride.offeredTo.filter((id) => !ride.declinedBy.includes(id)).length;
-    const room = RULES.offersAtOnce - open;
+    const seenAfter = this.now() - RULES.locationMaxAge;
+    // Drivers who left or took another ride no longer hold a place.
+    const waitingFor = await this.store.countFree(ride.offeredTo.filter((id) => !ride.declinedBy.includes(id)), seenAfter);
+    const room = RULES.offersAtOnce - waitingFor;
     if (room <= 0) return;
     const near = await this.store.freeDriversNear({
-      vehicle: ride.vehicle, point: ride.pickup, radius: RULES.searchRadius, seenAfter: this.now() - RULES.locationMaxAge, except: ride.offeredTo, limit: room,
+      vehicle: ride.vehicle, point: ride.pickup, radius: RULES.searchRadius, seenAfter, except: ride.offeredTo, limit: room,
     });
     if (near.length === 0) return;
     const ids = near.map((driver) => driver.id);
@@ -186,11 +193,17 @@ export class RideService {
   async cancel(account) {
     const ride = await this.activeRide(account);
     if (!ride) throw new AppError(409, 'There is no ride to cancel.');
-    const from = account.role === 'rider' ? ['requested', 'accepted'] : ['accepted'];
     const party = account.role === 'rider' ? { riderId: account.id } : { driverId: account.id };
-    const ended = await this.store.transition(ride.id, { status: from, ...party }, { status: 'cancelled', endedAt: this.now(), endedBy: account.role });
-    if (!ended) throw new AppError(409, 'This ride can no longer be cancelled.');
-    await this.release(ended);
+    if (!(await this.end(ride, { status: ['requested', 'accepted', 'ongoing'], ...party }, 'cancelled', account.role))) {
+      throw new AppError(409, 'This ride has already ended.');
+    }
+  }
+
+  /** End a ride if it still matches. The roads driven are dropped, since they show where the driver was. */
+  async end(ride, match, status, endedBy = null) {
+    const ended = await this.store.transition(ride.id, match, { status, endedAt: this.now(), endedBy, path: null, approach: null });
+    if (ended) await this.release(ended);
+    return ended;
   }
 
   /** A finished ride frees both people and disappears from other drivers' offers. */
@@ -256,9 +269,7 @@ export class RideService {
   async finish(driver) {
     const ride = await this.currentFor(driver, 'ongoing');
     if (!this.progress(ride, driver.location)?.arrived) throw new AppError(409, 'You are not at the destination yet.');
-    const ended = await this.store.transition(ride.id, { status: ['ongoing'], driverId: driver.id }, { status: 'completed', endedAt: this.now(), endedBy: 'driver' });
-    if (!ended) throw new AppError(409, 'This ride has changed.');
-    await this.release(ended);
+    if (!(await this.end(ride, { status: ['ongoing'], driverId: driver.id }, 'completed', 'driver'))) throw new AppError(409, 'This ride has changed.');
   }
 
   async currentFor(driver, status) {
@@ -267,13 +278,15 @@ export class RideService {
     return ride;
   }
 
-  /** Run every few seconds: end unanswered requests, and offer the rest to drivers who have come near. */
+  /** Run every few seconds: end unanswered requests and lost rides, and offer the rest to drivers who have come near. */
   async tick() {
-    for (const ride of await this.store.requestedRides()) {
-      if (this.now() - ride.requestedAt >= RULES.offerSeconds * 1000) {
-        const ended = await this.store.transition(ride.id, { status: ['requested'] }, { status: 'expired', endedAt: this.now() });
-        if (ended) await this.release(ended);
-      } else {
+    for (const ride of await this.store.openRides()) {
+      if (ride.driverId) {
+        const driver = await this.store.account(ride.driverId);
+        if (this.now() - driver.locationAt >= RULES.lostAfter) await this.end(ride, { status: ['accepted', 'ongoing'] }, 'cancelled', 'lost');
+      } else if (this.now() - ride.requestedAt >= RULES.offerSeconds * 1000) {
+        await this.end(ride, { status: ['draft', 'requested'] }, 'expired');
+      } else if (ride.status === 'requested') {
         await this.offer(ride);
       }
     }
