@@ -124,7 +124,7 @@ export class RideService {
       fare: ride.fare,
       distance: ride.distance,
       metresAway: driver.location ? Math.round(distance(driver.location, ride.pickup)) : null,
-      expiresAt: ride.requestedAt + RULES.offerSeconds * 1000,
+      msLeft: ride.requestedAt + RULES.offerSeconds * 1000 - this.now(),
     })));
   }
 

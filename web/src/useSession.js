@@ -10,18 +10,21 @@ export function useSession(token, onExpired) {
   const [busy, setBusy] = useState(false);
   const socket = useRef(null);
   const seq = useRef(0);
+  const running = useRef(false);
 
   // Answers can arrive out of order, so an older one never replaces a newer one.
   const accept = useCallback((next) => {
     if (next.seq < seq.current) return;
     seq.current = next.seq;
-    setState(next);
+    // Count down from when it arrived, so a wrong clock on this device does not matter.
+    const offers = next.offers?.map((offer) => ({ ...offer, until: performance.now() + offer.msLeft }));
+    setState({ ...next, offers });
   }, []);
 
   useEffect(() => {
     const live = io({ auth: { token } });
     socket.current = live;
-    live.on('connect', () => { seq.current = 0; setConnected(true); });
+    live.on('connect', () => { seq.current = 0; setConnected(true); setError(''); });
     live.on('disconnect', (reason) => {
       setConnected(false);
       if (reason === 'io server disconnect') onExpired();
@@ -41,6 +44,8 @@ export function useSession(token, onExpired) {
 
   /** Run an action. True when it worked. */
   const act = useCallback(async (path, body) => {
+    if (running.current) return false;
+    running.current = true;
     setBusy(true);
     setError('');
     try {
@@ -51,6 +56,7 @@ export function useSession(token, onExpired) {
       else setError(problem.message);
       return false;
     } finally {
+      running.current = false;
       setBusy(false);
     }
   }, [token, onExpired, accept]);

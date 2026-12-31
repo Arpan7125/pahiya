@@ -55,12 +55,15 @@ export default function Map({ pickup, destination, car, path, approachPath, onPi
 
   // Move the view when the stage changes, not on every step of the car.
   const shown = useRef(null);
-  useEffect(() => { shown.current = [...(approachPath ?? path ?? []), ...(approachPath ? [pickup] : [pickup, destination]).filter(Boolean).map((p) => [p.lat, p.lng])]; });
+  useEffect(() => { shown.current = [...(approachPath ?? path ?? []), ...(approachPath ? [pickup] : [pickup, destination, !path && car]).filter(Boolean).map((p) => [p.lat, p.lng])]; });
   useEffect(() => {
     const points = shown.current;
     if (points.length > 1) map.current.fitBounds(points, { padding: [40, 40], maxZoom: 16 });
     else if (points.length === 1) map.current.panTo(points[0]);
   }, [fitKey]);
 
-  return <div ref={box} className={onPick ? 'map picking' : 'map'} role="region" aria-label="Map" />;
+  // Not through className: React would wipe the classes Leaflet adds to this element.
+  useEffect(() => { box.current.toggleAttribute('data-picking', Boolean(onPick)); }, [onPick]);
+
+  return <div ref={box} className="map" role="region" aria-label="Map" />;
 }

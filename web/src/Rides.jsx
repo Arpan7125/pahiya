@@ -14,7 +14,11 @@ function useGps(active, send) {
     const share = () => last && send(last);
     const watch = navigator.geolocation.watchPosition(
       ({ coords }) => { last = { lat: coords.latitude, lng: coords.longitude }; setProblem(''); share(); },
-      () => setProblem('Your position is not available, so riders cannot find you. Allow location for this site.'),
+      () => {
+        // An old position must not keep a driver on the map.
+        last = null;
+        setProblem('Your position is not available, so riders cannot find you. Allow location for this site.');
+      },
       { enableHighAccuracy: true },
     );
     const timer = setInterval(share, 15_000);
@@ -28,11 +32,16 @@ export default function Rides({ token, config, onLeave }) {
   const expired = useCallback(() => onLeave(demo ? 'Your demo has ended. Start a new one.' : 'Please sign in again.'), [demo, onLeave]);
   const { state, connected, error, setError, busy, act, sendLocation } = useSession(token, expired);
   const [plan, setPlan] = useState(EMPTY_PLAN);
-  const [seen, setSeen] = useState(null);
+  const [seen, setSeen] = useState(() => sessionStorage.getItem('pahiya-seen'));
+  const close = (id) => { sessionStorage.setItem('pahiya-seen', id); setSeen(id); };
+  // Any change to the trip makes the last error about it out of date.
+  const changePlan = useCallback((change) => { setError(''); setPlan(change); }, [setError]);
   const driver = state?.account.role === 'driver';
   const gpsProblem = useGps(!demo && driver && state.account.online, sendLocation);
 
   const placeOf = useCallback((spot) => (spot?.placeId ? places.find((place) => place.id === spot.placeId) : spot), [places]);
+  const offer = state?.offers?.[0];
+  const located = Boolean(state?.account.location);
   const shown = useMemo(() => {
     const ride = state?.ride;
     if (ride) {
@@ -42,12 +51,12 @@ export default function Rides({ token, config, onLeave }) {
         fitKey: `${ride.id} ${ride.status} ${Boolean(ride.approachPath)}`,
       };
     }
-    if (driver) return { fitKey: 'idle' };
+    if (driver) return { pickup: offer?.pickup, fitKey: `idle ${located} ${offer?.id}` };
     return {
       pickup: placeOf(plan.from), destination: placeOf(plan.to), path: plan.quote?.route.path,
       fitKey: JSON.stringify([plan.from, plan.to, Boolean(plan.quote)]),
     };
-  }, [state?.ride, driver, plan, placeOf]);
+  }, [state?.ride, driver, offer, located, plan, placeOf]);
 
   async function leave() {
     await call('/sign-out', { token, method: 'POST' }).catch(() => {});
@@ -57,7 +66,7 @@ export default function Rides({ token, config, onLeave }) {
   if (!state) return <main className="loading"><p role="status">{connected ? 'Loading your rides…' : 'Connecting to the server…'}</p></main>;
   const car = driver ? state.account.location : state.ride?.progress?.location;
   const pick = plan.picking && !state.ride && !driver
-    ? (spot) => setPlan((old) => ({ ...old, [old.picking]: spot, picking: null, quote: null })) : null;
+    ? (spot) => changePlan((old) => ({ ...old, [old.picking]: spot, picking: null, quote: null })) : null;
 
   return (
     <div className="rides">
@@ -73,7 +82,7 @@ export default function Rides({ token, config, onLeave }) {
         {error && <p className="error" role="alert">{error}</p>}
         {driver
           ? <Driver {...{ state, demo, gpsProblem, act, busy }} />
-          : <Rider {...{ state, token, places, vehicles, plan, setPlan, act, busy, setError, seen, setSeen }} />}
+          : <Rider {...{ state, token, places, vehicles, plan, setPlan, changePlan, act, busy, setError, seen, setSeen: close }} />}
       </main>
     </div>
   );

@@ -1,11 +1,13 @@
 import { useState } from 'react';
 import { call } from './api.js';
+import { useFocusWhenLost } from './useFocusWhenLost.js';
 
 export default function Start({ demo, notice, onToken }) {
   const [error, setError] = useState('');
   const [busy, setBusy] = useState(false);
   const [creating, setCreating] = useState(false);
   const [role, setRole] = useState('rider');
+  const heading = useFocusWhenLost('start');
 
   async function enter(path, body) {
     setBusy(true);
@@ -29,7 +31,7 @@ export default function Start({ demo, notice, onToken }) {
     <main className="start">
       <div className="start-card">
         <p className="brand"><img src="/wheel.svg" alt="" width="40" height="40" /> Pahiya</p>
-        <h1>A ride, and a map that shows it coming.</h1>
+        <h1 ref={heading} tabIndex={-1}>A ride, and a map that shows it coming.</h1>
         <p>Ask for a bike, auto or car. The nearest free drivers are offered the trip, and you follow the one who takes it.</p>
         {notice && <p className="notice">{notice}</p>}
         {error && <p className="error" role="alert">{error}</p>}

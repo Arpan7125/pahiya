@@ -27,15 +27,16 @@ Open http://localhost:3000 and choose rider or driver. No database, account or m
 
 ```
 requested → accepted → ongoing → completed
-    ├──→ expired (nobody accepts in 60 s)
-    └──────────┴──→ cancelled
+    └──→ expired (nobody accepts in 60 s)
+
+Either side can end it early at any stage.
 ```
 
 1. The five nearest free drivers with the right vehicle, within 5 km and seen in the last minute, get the offer. If one declines, the next is asked. Drivers who come near later are asked too.
 2. The first to accept gets the ride. Every step is one conditional write in the database, so two drivers cannot take one ride and one driver cannot take two.
 3. The driver's position goes over an authenticated socket to that rider only.
 4. The trip starts at the pickup, with a 6-digit code only the rider can see. Five tries.
-5. It can be finished only at the destination.
+5. It counts as completed only at the destination. Either side can end it early, and it ends by itself if the driver's phone is silent for ten minutes, so nobody gets stuck in a ride.
 
 | Part | Where |
 |---|---|
@@ -49,7 +50,9 @@ The simulated people call the same functions as real ones, so the demo shows the
 
 ## Run it with real accounts
 
-Copy `.env.example` to `.env`, set `DEMO_MODE=false` and `MONGODB_URI`, then `npm start`. To try it on one computer, open two tabs, one as rider and one as driver. Browsers share a position only over HTTPS or on localhost.
+Copy `.env.example` to `.env`, set `DEMO_MODE=false` and `MONGODB_URI`, then `npm start`. Browsers share a position only over HTTPS or on localhost.
+
+To try it on one computer, open two tabs, one as rider and one as driver, and pick the places near you with "Use map". One computer does not move, so change the driver tab's position under *Sensors* in Chrome's developer tools: first to the pickup, then to the destination.
 
 ## Tests
 
