@@ -9,6 +9,10 @@ Ask for a bike, auto or car, get matched with a nearby driver, and watch them co
 
 ## Try it
 
+**Live demo: https://pahiya-demo.onrender.com** (free hosting, so the first visit can take about a minute to wake up)
+
+Or on your own computer:
+
 ```
 npm install
 npm run build
