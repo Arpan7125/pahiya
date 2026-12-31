@@ -98,7 +98,7 @@ function Plan({ token, places, vehicles, plan, setPlan, changePlan, act, busy, s
       {quote && (
         <section aria-label="Fares">
           <h2 ref={fares} tabIndex={-1}>Choose a vehicle</h2>
-          <p className="small">{km(quote.route.distance)}, about {minutes(quote.route.duration)}.{quote.route.estimated && ' The route service is busy, so this is an estimate.'}</p>
+          <p className="small">{km(quote.route.distance)}, {minutes(quote.route.duration)}.{quote.route.estimated && ' The route service is busy, so this is an estimate.'}</p>
           <div className="fares" role="radiogroup" aria-label="Vehicle">
             {quote.fares.map(({ vehicle: type, fare, reason }) => (
               <label key={type} className={vehicle === type ? 'fare chosen' : 'fare'}>
@@ -128,7 +128,7 @@ function Current({ ride, act, busy }) {
       <h2 aria-live="polite" ref={heading} tabIndex={-1}>{headline}</h2>
       {status === 'requested' && <><div className="searching" aria-hidden="true" /><p>We are asking the nearest free drivers. This stops after a minute if nobody accepts.</p></>}
       {driver && <p className="driver"><strong>{driver.vehicle.model}</strong> <span className="plate">{driver.vehicle.plate}</span></p>}
-      {progress?.metresLeft > 0 && !progress.arrived && <p>{km(progress.metresLeft)} away, about {minutes(progress.secondsLeft)}.</p>}
+      {progress?.metresLeft > 0 && !progress.arrived && <p>{km(progress.metresLeft)} away, {minutes(progress.secondsLeft)}.</p>}
       {ride.code && <p className="code">Start code <strong>{ride.code}</strong><small>Tell the driver only when you are at the car.</small></p>}
       <Trip ride={ride} />
       <button type="button" aria-disabled={busy} onClick={() => act('/ride/cancel')}>{status === 'ongoing' ? 'End trip early' : 'Cancel ride'}</button>

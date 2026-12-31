@@ -35,7 +35,7 @@ function Current({ ride, note, act, busy }) {
   return (
     <section>
       <h2 aria-live="polite" ref={heading} tabIndex={-1}>{going ? (arrived ? 'You are at the destination' : `Take ${ride.rider.name} to ${ride.destination.label}`) : (arrived ? `Meet ${ride.rider.name}` : `Pick up ${ride.rider.name}`)}</h2>
-      {progress?.metresLeft > 0 && !arrived && <p>{km(progress.metresLeft)} to go, about {minutes(progress.secondsLeft)}.</p>}
+      {progress?.metresLeft > 0 && !arrived && <p>{km(progress.metresLeft)} to go, {minutes(progress.secondsLeft)}.</p>}
       {note && <p className="notice">{note}</p>}
       <Trip ride={ride} />
       {going ? (
