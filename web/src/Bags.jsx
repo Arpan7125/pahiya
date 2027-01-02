@@ -11,9 +11,15 @@ const KINDS = [
 export default function Bags({ bags, onChange }) {
   const [sides, setSides] = useState({ length: '', width: '', height: '' });
   const [answer, setAnswer] = useState('');
-  const add = (size, by) => onChange((old) => ({ ...old, [size]: Math.min(MOST_BAGS, Math.max(0, old[size] + by)) }));
+  const add = (size, by) => {
+    // A dimmed button must not clear the fares.
+    if (bags[size] + by < 0 || bags[size] + by > MOST_BAGS) return;
+    onChange((old) => ({ ...old, [size]: Math.min(MOST_BAGS, Math.max(0, old[size] + by)) }));
+  };
 
   function measure() {
+    // The second tap of a double tap finds the fields already empty.
+    if (answer.endsWith('Added.') && Object.values(sides).every((side) => side === '')) return undefined;
     const cm = Object.fromEntries(Object.entries(sides).map(([side, value]) => [side, Number(value)]));
     if (Object.values(cm).some((side) => !(side > 0))) return setAnswer('Enter all three sides in centimetres.');
     try {
@@ -39,7 +45,7 @@ export default function Bags({ bags, onChange }) {
           </svg>
           <p>{name}<small>{hint}</small></p>
           <button type="button" aria-label={`One ${size} bag less`} aria-disabled={bags[size] === 0} onClick={() => add(size, -1)}>−</button>
-          <output aria-live="polite">{bags[size]}</output>
+          <output aria-live="polite">{bags[size]}<span className="hidden"> {size}</span></output>
           <button type="button" aria-label={`One ${size} bag more`} aria-disabled={bags[size] === MOST_BAGS} onClick={() => add(size, 1)}>+</button>
         </div>
       ))}

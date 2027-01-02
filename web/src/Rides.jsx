@@ -41,21 +41,19 @@ export default function Rides({ token, config, onLeave }) {
   const gpsProblem = useGps(!demo && driver && state.account.online, sendLocation);
 
   // The rider's own position, only after they press "Use my location".
-  const [following, setFollowing] = useState(false);
+  // It is followed only while it is the pickup of a trip being planned.
+  const [checking, setChecking] = useState(false);
   const lost = useCallback((why) => {
-    setFollowing(false);
     setError(why);
-    setPlan((old) => (old.from?.waiting ? { ...old, from: null } : old));
+    setPlan((old) => (old.from?.me ? { ...old, from: null, quote: null } : old));
   }, [setError]);
-  const me = useMyPlace(following && !driver, lost);
-  // Until the fares are asked for, the pickup moves along with the rider.
+  const me = useMyPlace(Boolean(plan.from?.me) && !driver && !state?.ride, lost);
+  // The pickup moves along with the rider, but stands still while fares are asked for or shown.
+  const still = checking || Boolean(plan.quote);
   useEffect(() => {
-    if (me) setPlan((old) => (old.from?.me && !old.from.fixed ? { ...old, from: { me: true, lat: me.lat, lng: me.lng } } : old));
-  }, [me]);
-  const useMe = () => {
-    setFollowing(true);
-    changePlan((old) => ({ ...old, from: me ? { me: true, lat: me.lat, lng: me.lng } : { me: true, waiting: true }, picking: null, quote: null }));
-  };
+    if (me && !still) setPlan((old) => (old.from?.me ? { ...old, from: { me: true, ...me } } : old));
+  }, [me, still]);
+  const useMe = () => changePlan((old) => ({ ...old, from: old.from?.me ? null : { me: true, waiting: true }, picking: null, quote: null }));
 
   const placeOf = useCallback((spot) => (spot?.placeId ? places.find((place) => place.id === spot.placeId) : spot?.lat === undefined ? null : spot), [places]);
   const offer = state?.offers?.[0];
@@ -100,7 +98,7 @@ export default function Rides({ token, config, onLeave }) {
         {error && <p className="error" role="alert">{error}</p>}
         {driver
           ? <Driver {...{ state, demo, gpsProblem, act, busy }} />
-          : <Rider {...{ state, token, places, vehicles, plan, setPlan, changePlan, useMe, act, busy, setError, seen, setSeen: close }} />}
+          : <Rider {...{ state, token, places, vehicles, plan, setPlan, changePlan, useMe, act, busy, setError, checking, setChecking, seen, setSeen: close }} />}
       </main>
     </div>
   );

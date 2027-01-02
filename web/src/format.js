@@ -5,6 +5,8 @@ export const VEHICLE_NAMES = { scooter: 'Scooter', bike: 'Bike', auto: 'Auto', c
 
 /** "2 small bags and 1 large bag", or nothing. */
 export function bagWords(luggage) {
+  // Rides from before bags were counted hold one word.
+  if (typeof luggage === 'string') return luggage === 'none' ? '' : `${luggage} bags`;
   const parts = Object.entries(luggage).filter(([, count]) => count).map(([size, count]) => `${count} ${size}`);
   if (!parts.length) return '';
   return `${parts.join(', ')} ${parts.length === 1 && parts[0].startsWith('1 ') ? 'bag' : 'bags'}`;

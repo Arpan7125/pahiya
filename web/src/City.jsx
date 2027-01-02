@@ -39,9 +39,17 @@ export default function City() {
     };
   }, []);
 
+  // A graphics card that does not come back leaves no gap on the page.
+  const [gone, setGone] = useState(false);
+  useEffect(() => {
+    if (!lost) { setGone(false); return undefined; }
+    const wait = setTimeout(setGone, 5000, true);
+    return () => clearTimeout(wait);
+  }, [lost]);
+
   return (
     <>
-      <div className="city" data-ready={(['still', 'moving'].includes(state) && !lost) || undefined} data-none={state === 'none' || undefined} aria-hidden="true">
+      <div className="city" data-ready={(['still', 'moving'].includes(state) && !lost) || undefined} data-none={state === 'none' || gone || undefined} aria-hidden="true">
         <div className="city-view" ref={holder}><span className="city-label" ref={label} /></div>
       </div>
       {state === 'moving' && !lost && (

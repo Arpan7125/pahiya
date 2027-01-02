@@ -21,7 +21,15 @@ export const EMPTY_PLAN = { from: null, to: null, bags: { small: 0, medium: 0, l
 /** What the server needs to know about a place. */
 const bare = ({ placeId, lat, lng }) => (placeId ? { placeId } : { lat, lng });
 
-function PlaceField({ name, label, plan, changePlan, places, useMe }) {
+/** What the rider should know about a pickup that follows them. */
+function following({ waiting, accuracy }, still) {
+  if (waiting) return 'Finding your position…';
+  const where = still ? 'The pickup stays where you were when you asked for fares.' : 'The pickup follows your live position.';
+  const unsure = accuracy > 200 ? ` Your device is only sure to within ${km(accuracy)}, so check the pin or use the map.` : '';
+  return `${where}${unsure} It goes to our server, the public route service (OSRM) and the drivers we ask, and is saved with the ride.`;
+}
+
+function PlaceField({ name, label, plan, changePlan, places, useMe, still }) {
   const spot = plan[name];
   const choose = (next) => changePlan((old) => ({ ...old, [name]: next, picking: null, quote: null }));
   const value = spot ? spot.placeId ?? (spot.me ? 'me' : 'pin') : '';
@@ -38,23 +46,24 @@ function PlaceField({ name, label, plan, changePlan, places, useMe }) {
       <button type="button" aria-pressed={plan.picking === name} onClick={() => changePlan((old) => ({ ...old, picking: old.picking === name ? null : name }))}>
         {plan.picking === name ? 'Tap the map' : 'Use map'}<span className="hidden"> for the {label.toLowerCase()}</span>
       </button>
-      {useMe && !spot?.me && <button type="button" className="me" onClick={useMe}>Use my location</button>}
-      {spot?.me && <p className="small" role="status">{spot.waiting ? 'Finding your position…' : 'The pickup follows your live position. It goes to our server and the public route service (OSRM), only to plan this trip.'}</p>}
+      {useMe && <button type="button" className="me" onClick={useMe}>{spot?.me ? 'Stop using my location' : 'Use my location'}</button>}
+      {spot?.me && <p className="small" role="status">{following(spot, still)}</p>}
     </div>
   );
 }
 
-function Plan({ token, places, vehicles, plan, setPlan, changePlan, useMe, act, busy, setError, seen }) {
-  const [vehicle, setVehicle] = useState('auto');
-  const [checking, setChecking] = useState(false);
+function Plan({ token, places, vehicles, plan, setPlan, changePlan, useMe, act, busy, setError, checking, setChecking, seen }) {
+  const [wanted, setWanted] = useState('auto');
   const { from, to, bags, quote } = plan;
+  // The rider's own choice, or the first vehicle that takes these bags.
+  const open = quote?.fares.filter((f) => f.fare !== null) ?? [];
+  const fits = open.find((f) => f.vehicle === wanted) ?? open[0];
+  const vehicle = fits?.vehicle ?? wanted;
   const heading = useFocusWhenLost(seen);
   const fares = useRef(null);
   const quoted = Boolean(quote);
   useEffect(() => { if (quoted) fares.current.focus({ preventScroll: true }); }, [quoted]);
-  const setBags = (change) => changePlan((old) => ({ ...old, bags: change(old.bags), from: old.from?.me ? { ...old.from, fixed: false } : old.from, quote: null }));
-
-  const fits = quote?.fares.find((f) => f.vehicle === vehicle && f.fare !== null);
+  const setBags = (change) => changePlan((old) => ({ ...old, bags: change(old.bags), quote: null }));
 
   async function check(event) {
     event.preventDefault();
@@ -62,16 +71,13 @@ function Plan({ token, places, vehicles, plan, setPlan, changePlan, useMe, act, 
     setChecking(true);
     setError('');
     // A pickup that follows the rider stands still from here, so the fare stays the fare.
-    const start = from.me ? { ...from, fixed: true } : from;
-    if (from.me) setPlan((old) => (old.from?.me ? { ...old, from: start } : old));
-    const trip = { from: bare(start), to: bare(to), luggage: bags };
+    if (from.me) setPlan((old) => (old.from?.me ? { ...old, from } : old));
+    const trip = { from: bare(from), to: bare(to), luggage: bags };
     try {
       const result = await call('/quote', { token, body: trip });
       // The trip may have been changed while we waited. Then these fares are for another trip.
-      setPlan((old) => (old.from === start && old.to === to && old.bags === bags
+      setPlan((old) => (old.from === from && old.to === to && old.bags === bags
         ? { ...old, picking: null, quote: { ...result, asked: trip } } : old));
-      const open = result.fares.filter((f) => f.fare !== null);
-      if (open.length && !open.some((f) => f.vehicle === vehicle)) setVehicle(open[0].vehicle);
     } catch (problem) {
       setError(problem.message);
     } finally {
@@ -80,7 +86,8 @@ function Plan({ token, places, vehicles, plan, setPlan, changePlan, useMe, act, 
   }
 
   async function request() {
-    const { fare } = quote.fares.find((f) => f.vehicle === vehicle);
+    if (busy) return;
+    const { fare } = fits;
     // On success the ride replaces this screen. On failure the fare may be out of date.
     if (await act('/ride', { ...quote.asked, vehicle, fare })) setPlan(EMPTY_PLAN);
     else setPlan((old) => ({ ...old, quote: null }));
@@ -90,7 +97,7 @@ function Plan({ token, places, vehicles, plan, setPlan, changePlan, useMe, act, 
     <>
       <form onSubmit={check}>
         <h2 ref={heading} tabIndex={-1}>Where to?</h2>
-        <PlaceField name="from" label="Pickup" {...{ plan, changePlan, places, useMe }} />
+        <PlaceField name="from" label="Pickup" {...{ plan, changePlan, places, useMe, still: checking || quoted }} />
         <PlaceField name="to" label="Destination" {...{ plan, changePlan, places }} />
         <Bags bags={bags} onChange={setBags} />
         {!quote && <button className="primary" disabled={!from || from.waiting || !to} aria-disabled={checking}>{checking ? 'Checking the route…' : 'See fares'}</button>}
@@ -102,7 +109,7 @@ function Plan({ token, places, vehicles, plan, setPlan, changePlan, useMe, act, 
           <div className="fares" role="radiogroup" aria-label="Vehicle">
             {quote.fares.map(({ vehicle: type, fare, reason }) => (
               <label key={type} className={vehicle === type ? 'fare chosen' : 'fare'}>
-                <input type="radio" name="vehicle" checked={vehicle === type} disabled={fare === null} onChange={() => setVehicle(type)} />
+                <input type="radio" name="vehicle" checked={vehicle === type} disabled={fare === null} onChange={() => setWanted(type)} />
                 <span>{vehicles[type].name}<small>{reason ?? vehicles[type].holds}</small></span>
                 {fare !== null && <strong>{rupees(fare)}</strong>}
               </label>
@@ -111,7 +118,7 @@ function Plan({ token, places, vehicles, plan, setPlan, changePlan, useMe, act, 
           {fits && fits.bags > 0 && <p className="small">Includes {rupees(fits.bags)} for your bags.</p>}
           {fits
             ? <button type="button" className="primary" aria-disabled={busy} onClick={request}>Request {VEHICLE_NAMES[vehicle].toLowerCase()}</button>
-            : <p className="notice">These bags do not fit in one vehicle. Take some off and book a second ride for them.</p>}
+            : <p className="notice">These bags do not fit in one vehicle. Take some off to continue.</p>}
         </section>
       )}
     </>

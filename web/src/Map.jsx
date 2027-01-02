@@ -57,7 +57,7 @@ export default function Map({ pickup, destination, car, me, path, approachPath, 
   useEffect(() => {
     if (!me) return undefined;
     const dot = L.layerGroup([
-      L.circle([me.lat, me.lng], { radius: Math.min(me.accuracy, 2000), stroke: false, fillColor: '#1767c2', fillOpacity: 0.14, interactive: false }),
+      L.circle([me.lat, me.lng], { radius: me.accuracy, stroke: false, fillColor: '#1767c2', fillOpacity: 0.14, interactive: false }),
       L.circleMarker([me.lat, me.lng], { radius: 8, color: '#fff', weight: 3, fillColor: '#1767c2', fillOpacity: 1, interactive: false }),
     ]).addTo(map.current);
     return () => dot.remove();

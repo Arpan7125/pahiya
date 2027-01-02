@@ -72,6 +72,7 @@ They cover matching, races between drivers, the start code, fares, routes, sign-
 - Drivers' identities and vehicles are not checked, and there are no card payments. It is a portfolio project, not a service to run on real roads as it is.
 - The driver's phone reports its own position, so a changed app could fake it.
 - Live updates assume one server process. More than one needs a Socket.IO adapter.
+- A rider's live location is read only after they press the button and only while they plan a trip. The pickup goes to the server, to OSRM and to the drivers who are asked, and is saved with the ride.
 - Routes come from the public OSRM server, which allows light use only. Calls are spaced a second apart and cached. When it is busy, the app shows an estimate and says so. Travel times ignore traffic.
 
 ## Credits
