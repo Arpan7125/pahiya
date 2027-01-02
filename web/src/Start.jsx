@@ -1,5 +1,6 @@
 import { useState } from 'react';
 import { call } from './api.js';
+import City from './City.jsx';
 import { useFocusWhenLost } from './useFocusWhenLost.js';
 
 export default function Start({ demo, notice, onToken }) {
@@ -29,10 +30,11 @@ export default function Start({ demo, notice, onToken }) {
 
   return (
     <main className="start">
-      <div className="start-card">
-        <p className="brand"><img src="/wheel.svg" alt="" width="40" height="40" /> Pahiya</p>
+      <City />
+      <p className="brand"><img src="/wheel.svg" alt="" width="40" height="40" /> Pahiya</p>
+      <div className="start-words">
         <h1 ref={heading} tabIndex={-1}>A ride, and a map that shows it coming.</h1>
-        <p>Ask for a bike, auto or car. The nearest free drivers are offered the trip, and you follow the one who takes it.</p>
+        <p className="lead">Ask for a bike, auto or car. The nearest free drivers are offered the trip, and you follow the one who takes it.</p>
         {notice && <p className="notice">{notice}</p>}
         {error && <p className="error" role="alert">{error}</p>}
         {demo ? (
@@ -44,7 +46,7 @@ export default function Start({ demo, notice, onToken }) {
             <p className="small">This is a demo. The other person is simulated and trips run faster than real life. No account, no real cars, and only you see your rides.</p>
           </>
         ) : (
-          <form onSubmit={submit}>
+          <form className="start-form" onSubmit={submit}>
             {creating && (
               <>
                 <fieldset className="segmented">
