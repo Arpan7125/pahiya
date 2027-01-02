@@ -13,7 +13,7 @@
 import { randomInt, randomUUID } from 'node:crypto';
 import { AppError } from './errors.js';
 import { distance, shareLeft } from './geo.js';
-import { luggageSize, quoteFares } from './fare.js';
+import { quoteFares } from './fare.js';
 import { resolvePlace } from './places.js';
 
 export const RULES = {
@@ -141,12 +141,11 @@ export class RideService {
   async quote({ from, to, luggage }) {
     const pickup = resolvePlace(from);
     const destination = resolvePlace(to);
-    const size = luggageSize(luggage);
-    if (distance(pickup, destination) > RULES.maxTrip) throw new AppError(422, 'This trip is too long. The limit is 80 km.');
+    if (distance(pickup, destination) > RULES.maxTrip) throw new AppError(422, 'This trip is too long. The limit is 80 km. The listed places are in Bengaluru; anywhere else, choose the destination with “Use map”.');
     const route = await this.routeBetween(pickup, destination);
     if (route.distance < RULES.minTrip) throw new AppError(422, 'These places are too close together for a ride.');
-    if (route.distance > RULES.maxTrip) throw new AppError(422, 'This trip is too long. The limit is 80 km.');
-    return { pickup, destination, luggage: size, route, fares: quoteFares(route, size) };
+    if (route.distance > RULES.maxTrip) throw new AppError(422, 'This trip is too long. The limit is 80 km. The listed places are in Bengaluru; anywhere else, choose the destination with “Use map”.');
+    return { pickup, destination, luggage, route, fares: quoteFares(route, luggage) };
   }
 
   async request(rider, { from, to, luggage, vehicle, fare }) {

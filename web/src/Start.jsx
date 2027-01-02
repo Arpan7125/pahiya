@@ -1,5 +1,7 @@
 import { useState } from 'react';
 import { call } from './api.js';
+import City from './City.jsx';
+import { VEHICLE_NAMES } from './format.js';
 import { useFocusWhenLost } from './useFocusWhenLost.js';
 
 export default function Start({ demo, notice, onToken }) {
@@ -29,10 +31,11 @@ export default function Start({ demo, notice, onToken }) {
 
   return (
     <main className="start">
-      <div className="start-card">
-        <p className="brand"><img src="/wheel.svg" alt="" width="40" height="40" /> Pahiya</p>
+      <City />
+      <p className="brand"><img src="/wheel.svg" alt="" width="40" height="40" /> Pahiya</p>
+      <div className="start-words">
         <h1 ref={heading} tabIndex={-1}>A ride, and a map that shows it coming.</h1>
-        <p>Ask for a bike, auto or car. The nearest free drivers are offered the trip, and you follow the one who takes it.</p>
+        <p className="lead">Say how many bags you have and see which scooter, bike, auto or car can take them. Then follow your driver on the map.</p>
         {notice && <p className="notice">{notice}</p>}
         {error && <p className="error" role="alert">{error}</p>}
         {demo ? (
@@ -44,7 +47,7 @@ export default function Start({ demo, notice, onToken }) {
             <p className="small">This is a demo. The other person is simulated and trips run faster than real life. No account, no real cars, and only you see your rides.</p>
           </>
         ) : (
-          <form onSubmit={submit}>
+          <form className="start-form" onSubmit={submit}>
             {creating && (
               <>
                 <fieldset className="segmented">
@@ -60,7 +63,7 @@ export default function Start({ demo, notice, onToken }) {
             <label>Password<input name="password" type="password" autoComplete={creating ? 'new-password' : 'current-password'} required minLength={creating ? 10 : 1} /></label>
             {creating && role === 'driver' && (
               <>
-                <label>Vehicle<select name="type"><option value="auto">Auto</option><option value="bike">Bike</option><option value="car">Car</option></select></label>
+                <label>Vehicle<select name="type" defaultValue="auto">{Object.entries(VEHICLE_NAMES).map(([type, name]) => <option key={type} value={type}>{name}</option>)}</select></label>
                 <label>Model<input name="model" required minLength={2} maxLength={40} /></label>
                 <label>Number plate<input name="plate" required minLength={4} maxLength={15} /></label>
               </>

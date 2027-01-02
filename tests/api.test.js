@@ -9,8 +9,12 @@ import { CENTRE, straightRoute, TRIP } from './helpers.js';
 const running = [];
 async function run(options) {
   const app = createApp({ routeBetween: straightRoute, limits: { all: 1000, entry: 1000, routing: 1000 }, ...options });
-  app.server.listen(0);
-  await once(app.server, 'listening');
+  // Some systems hand out ports that fetch refuses to call. The highest of those is 10080.
+  do {
+    if (app.server.listening) await new Promise((done) => { app.server.close(done); });
+    app.server.listen(0);
+    await once(app.server, 'listening');
+  } while (app.server.address().port <= 10080);
   const url = `http://127.0.0.1:${app.server.address().port}`;
   running.push(app);
   const call = async (path, { token, body, method = body ? 'POST' : 'GET', headers = {} } = {}) => {
@@ -65,7 +69,7 @@ test('without a token there is nothing, and each role keeps to its own actions',
 });
 
 test('bad input gets 400, not a crash', async () => {
-  for (const body of [{}, { ...TRIP, extra: 1 }, { ...TRIP, from: { lat: 999, lng: 0 } }, { ...TRIP, from: { placeId: 'nowhere' } }, { ...TRIP, from: { placeId: '' } }, { ...TRIP, luggage: { size: 'custom' } }]) {
+  for (const body of [{}, { ...TRIP, extra: 1 }, { ...TRIP, from: { lat: 999, lng: 0 } }, { ...TRIP, from: { placeId: 'nowhere' } }, { ...TRIP, from: { placeId: '' } }, { ...TRIP, luggage: { size: 'small' } }, { ...TRIP, luggage: { small: -1, medium: 0, large: 0 } }, { ...TRIP, luggage: { small: 10, medium: 0, large: 0 } }, { ...TRIP, luggage: { small: 0.5, medium: 0, large: 0 } }]) {
     assert.equal((await real.call('/quote', { token: rider, body })).status, 400);
   }
   const broken = await fetch(`${real.url}/api/quote`, { method: 'POST', body: '{', headers: { 'content-type': 'application/json' } });
@@ -86,7 +90,7 @@ test('sockets need a token, and the driver position travels to the rider', async
   await here;
 
   const { fares } = (await real.call('/quote', { token: rider, body: TRIP })).body;
-  const asked = await real.call('/ride', { token: rider, body: { ...TRIP, vehicle: 'auto', fare: fares[1].fare } });
+  const asked = await real.call('/ride', { token: rider, body: { ...TRIP, vehicle: 'auto', fare: fares.find((f) => f.vehicle === 'auto').fare } });
   assert.equal(asked.body.ride.status, 'requested');
   const { offers } = (await real.call('/state', { token: driver })).body;
   assert.equal((await real.call(`/offers/${offers[0].id}/accept`, { token: driver, method: 'POST' })).body.ride.status, 'accepted');
@@ -116,7 +120,7 @@ test('demo: every visitor has a private world and accounts are closed', async ()
   const demo = await run({});
   const tokens = await Promise.all([1, 2].map(async () => (await demo.call('/demo', { body: { role: 'rider' } })).body.token));
   const { fares } = (await demo.call('/quote', { token: tokens[0], body: TRIP })).body;
-  await demo.call('/ride', { token: tokens[0], body: { ...TRIP, vehicle: 'auto', fare: fares[1].fare } });
+  await demo.call('/ride', { token: tokens[0], body: { ...TRIP, vehicle: 'auto', fare: fares.find((f) => f.vehicle === 'auto').fare } });
   assert.equal((await demo.call('/state', { token: tokens[0] })).body.ride.status, 'requested');
   assert.equal((await demo.call('/state', { token: tokens[1] })).body.ride, null);
   assert.equal((await demo.call('/register', { token: tokens[0], body: { ...person, role: 'rider', email: 'a@example.com' } })).status, 404);

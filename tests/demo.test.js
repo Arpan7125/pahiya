@@ -49,7 +49,7 @@ async function start(role) {
 test('rider demo: a simulated driver comes, starts and finishes the ride', async () => {
   const { world, run, sent } = await start('rider');
   const { fares } = await world.service.quote(TRIP);
-  await world.service.request(await world.visitor(), { ...TRIP, vehicle: 'car', fare: fares[2].fare });
+  await world.service.request(await world.visitor(), { ...TRIP, vehicle: 'car', fare: fares.find((f) => f.vehicle === 'car').fare });
   assert.equal((await run((s) => s.ride?.status === 'accepted')).ride.driver.vehicle.type, 'car');
   await run((s) => s.ride?.status === 'ongoing');
   assert.equal((await run((s) => !s.ride)).lastRide.status, 'completed');

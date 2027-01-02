@@ -1,5 +1,5 @@
 import { useEffect, useState } from 'react';
-import { km, minutes, rupees } from './format.js';
+import { bagWords, km, minutes, rupees } from './format.js';
 import { useFocusWhenLost } from './useFocusWhenLost.js';
 import { Trip } from './Rider.jsx';
 
@@ -17,7 +17,7 @@ function Offer({ offer, act, busy }) {
     <li className="offer">
       <p className="offer-top"><strong>{rupees(offer.fare)}</strong> <SecondsLeft until={offer.until} /></p>
       <p>{offer.riderName}, {offer.pickup.label} to {offer.destination.label}</p>
-      <p className="small">{offer.metresAway !== null && `${km(offer.metresAway)} from you. `}Trip {km(offer.distance)}.{offer.luggage !== 'none' && ` Luggage: ${offer.luggage}.`}</p>
+      <p className="small">{offer.metresAway !== null && `${km(offer.metresAway)} from you. `}Trip {km(offer.distance)}.{bagWords(offer.luggage) && ` Carrying ${bagWords(offer.luggage)}.`}</p>
       <div className="choices">
         <button type="button" className="primary" aria-disabled={busy} onClick={() => act(`/offers/${offer.id}/accept`)}>Accept</button>
         <button type="button" aria-disabled={busy} onClick={() => act(`/offers/${offer.id}/decline`)}>Decline</button>
