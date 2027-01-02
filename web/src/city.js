@@ -252,7 +252,7 @@ export function createCity(container, { still = false, onPlace } = {}) {
   const pointer = { x: 0, y: 0 };
   const eased = { x: 0, y: 0 };
   const spot = new THREE.Vector3();
-  let done = 5; // distance driven
+  let done = still ? 14 : 5; // distance driven
   let stop = done + TRIP * 0.8;
   let waited = 0;
   let clock = 0;
@@ -329,7 +329,7 @@ export function createCity(container, { still = false, onPlace } = {}) {
   function resize() {
     const { clientWidth: w, clientHeight: h } = container;
     if (!w || !h) return;
-    wide = w > 760;
+    wide = w > 1000;
     renderer.setPixelRatio(Math.min(window.devicePixelRatio, 1.75));
     renderer.setSize(w, h);
     camera.aspect = w / h;

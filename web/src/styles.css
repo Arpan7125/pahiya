@@ -34,7 +34,7 @@ fieldset { border: 0; padding: 0; margin: 0; }
 .loading { min-height: 100dvh; display: grid; place-content: center; justify-items: center; gap: 1rem; padding: 1rem; text-align: center; }
 
 .start { position: relative; isolation: isolate; min-height: 100dvh; display: grid; grid-template-rows: auto 1fr; padding: clamp(1.25rem, 3vw, 2.5rem) clamp(1.25rem, 5vw, 5rem); background: var(--yellow); overflow: clip; }
-.start-words { align-self: center; width: min(34rem, 100%); display: grid; gap: 1.25rem; padding-block: 2rem 4rem; animation: arrive .5s cubic-bezier(.22, 1, .36, 1) both; }
+.start-words { align-self: center; width: min(36rem, 100%); display: grid; gap: 1.25rem; padding-block: 2rem 4rem; animation: arrive .5s cubic-bezier(.22, 1, .36, 1) both; }
 .start h1 { font-size: clamp(2.6rem, 5.6vw, 5rem); line-height: 1; letter-spacing: -.02em; text-wrap: balance; }
 .start .lead { font-size: 1.2rem; max-width: 29rem; }
 .start .small { color: var(--ink); max-width: 29rem; }
@@ -95,12 +95,14 @@ input[type='radio'] { width: 20px; min-height: 20px; height: 20px; padding: 0; a
 .pin-car { transition: transform 1s linear; }
 .leaflet-zoom-anim .pin-car { transition: none; }
 
-@media (max-width: 760px) {
+@media (max-width: 1000px) {
   .start { padding-bottom: 46dvh; }
   .start-words { align-self: start; padding-block: 1.5rem 1rem; }
   .city { top: auto; height: 50dvh; }
   .city-view { mask-image: linear-gradient(to bottom, transparent, #000 22%); }
   .city-pause { bottom: 1rem; }
+}
+@media (max-width: 760px) {
   .rides { height: auto; min-height: 100dvh; grid-template: 42dvh auto / 1fr; gap: 0; padding: 0; }
   .map { position: sticky; top: 0; height: 42dvh; border-radius: 0; }
   .map .leaflet-bottom { bottom: 20px; } /* the panel covers the last 20px, and the map credit must show */

@@ -38,8 +38,7 @@ export default function City() {
   return (
     <>
       <div className="city" data-ready={state !== 'waiting' || undefined} aria-hidden="true">
-        <div className="city-view" ref={holder} />
-        <span className="city-label" ref={label} />
+        <div className="city-view" ref={holder}><span className="city-label" ref={label} /></div>
       </div>
       {state === 'moving' && (
         <button type="button" className="city-pause" onClick={() => { city.current?.setPaused(!paused); setPaused(!paused); }}>
