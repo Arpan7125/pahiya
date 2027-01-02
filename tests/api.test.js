@@ -9,8 +9,12 @@ import { CENTRE, straightRoute, TRIP } from './helpers.js';
 const running = [];
 async function run(options) {
   const app = createApp({ routeBetween: straightRoute, limits: { all: 1000, entry: 1000, routing: 1000 }, ...options });
-  app.server.listen(0);
-  await once(app.server, 'listening');
+  // Some systems hand out ports that fetch refuses to call. The highest of those is 10080.
+  do {
+    if (app.server.listening) await new Promise((done) => { app.server.close(done); });
+    app.server.listen(0);
+    await once(app.server, 'listening');
+  } while (app.server.address().port <= 10080);
   const url = `http://127.0.0.1:${app.server.address().port}`;
   running.push(app);
   const call = async (path, { token, body, method = body ? 'POST' : 'GET', headers = {} } = {}) => {
