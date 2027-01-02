@@ -1,6 +1,6 @@
 # Pahiya
 
-Ask for a bike, auto or car, get matched with a nearby driver, and watch them come to you on the map.
+Say how many bags you have, see which scooter, bike, auto or car can take them, and watch your driver come to you on the map.
 *Pahiya* (पहिया) is Hindi for wheel.
 
 ![A driver on the way to the rider, on a map of Bengaluru](docs/screenshot.png)
@@ -23,9 +23,10 @@ Open http://localhost:3000 and choose rider or driver. No database, account or m
 
 ## What it does
 
-- **Rider:** pick two places from a list or on the map, add luggage, compare fares, ask for a ride, follow the car, cancel before the trip starts.
+- **Rider:** pick two places from a list or on the map, or use your phone's live location, count your small, medium and large bags, compare fares, ask for a ride, follow the car, cancel before the trip starts.
 - **Driver:** go online, get offers near you, accept or decline, enter the rider's start code, finish and see your earnings.
-- **Fares** are worked out on the server from the road distance and time. Large luggage rules out small vehicles.
+- **Vehicles:** scooter, bike, auto, car, and car with a roof carrier for four large suitcases. Not sure of a bag's size? Enter its three sides and the app decides.
+- **Fares** are worked out on the server from the road distance and time. Each vehicle has its own space for bags, so the ones that cannot take yours say why.
 
 ## How a ride works
 

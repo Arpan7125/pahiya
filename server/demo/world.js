@@ -6,13 +6,14 @@ import { MemoryStore } from '../store/memory.js';
 import { newAccount } from '../core/accounts.js';
 import { RideService } from '../core/rides.js';
 import { PLACES } from '../core/places.js';
-import { luggageSize } from '../core/fare.js';
 import { offset, pointAlong } from '../core/geo.js';
 
 const DRIVERS = [
-  ['Ravi Kumar', 'bike', 'Honda Shine', 'DEMO 01'], ['Meena Rao', 'bike', 'TVS Jupiter', 'DEMO 02'],
+  ['Ravi Kumar', 'bike', 'Honda Shine', 'DEMO 01'], ['Farah Ali', 'bike', 'Hero Splendor', 'DEMO 08'],
+  ['Meena Rao', 'scooter', 'TVS Jupiter', 'DEMO 02'], ['Arun Das', 'scooter', 'Honda Activa', 'DEMO 09'],
   ['Salim Khan', 'auto', 'Bajaj RE', 'DEMO 03'], ['Lakshmi Devi', 'auto', 'Piaggio Ape', 'DEMO 04'],
   ['Joseph Mathew', 'car', 'Maruti Dzire', 'DEMO 05'], ['Anita Shah', 'car', 'Hyundai Aura', 'DEMO 06'],
+  ['Gurpreet Singh', 'carrier', 'Maruti Ertiga', 'DEMO 10'], ['Latha Iyer', 'carrier', 'Toyota Innova', 'DEMO 11'],
 ];
 const RIDERS = ['Asha', 'Imran', 'Kavya', 'Daniel'];
 const TRIPS = [['mg-road', 'indiranagar'], ['indiranagar', 'koramangala'], ['koramangala', 'jayanagar'], ['jayanagar', 'majestic']];
@@ -137,7 +138,7 @@ class World {
     const pickup = PLACES.find((place) => place.id === from);
     await this.store.updateAccount(this.visitorId, { location: offset(pickup, 1200, 250) });
     await this.store.updateAccount(this.rider.id, { name: this.rider.name });
-    const trip = { from: { placeId: from }, to: { placeId: to }, luggage: { size: luggageSize({ size: 'small' }) } };
+    const trip = { from: { placeId: from }, to: { placeId: to }, luggage: { small: 1, medium: this.trips % 2, large: 0 } };
     const { fares } = await this.service.quote(trip);
     await this.service.request(await this.store.account(this.rider.id), { ...trip, vehicle: 'auto', fare: fares.find((f) => f.vehicle === 'auto').fare });
   }

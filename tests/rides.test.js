@@ -228,3 +228,14 @@ test('the server decides the fare', async () => {
   await assert.rejects(t.service.request(rider, { ...TRIP, vehicle: 'auto', fare: 1 }), status(409));
   assert.equal((await t.fresh(rider)).activeRide, null);
 });
+
+test('the bags are on the offer, and a vehicle they do not fit in is refused', async () => {
+  const t = setup();
+  const driver = await t.driver(300, 'carrier');
+  const rider = await t.rider();
+  const trip = { ...TRIP, luggage: { small: 1, medium: 0, large: 3 } };
+  await assert.rejects(t.service.request(rider, { ...trip, vehicle: 'car', fare: 100 }), status(422));
+  await t.request(rider, 'carrier', trip);
+  const { offers } = await t.service.state(driver.id);
+  assert.deepEqual(offers[0].luggage, trip.luggage);
+});

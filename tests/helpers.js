@@ -5,7 +5,7 @@ import { RideService } from '../server/core/rides.js';
 import { MemoryStore } from '../server/store/memory.js';
 
 export const CENTRE = { lat: 12.975, lng: 77.607 };
-export const TRIP = { from: { placeId: 'mg-road' }, to: { placeId: 'indiranagar' }, luggage: { size: 'none' } };
+export const TRIP = { from: { placeId: 'mg-road' }, to: { placeId: 'indiranagar' }, luggage: { small: 0, medium: 0, large: 0 } };
 
 /** Straight-line routes, so no test needs the internet. */
 export async function straightRoute(from, to) {

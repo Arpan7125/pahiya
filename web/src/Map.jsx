@@ -6,7 +6,7 @@ const icon = (kind, letter) => L.divIcon({ className: `pin pin-${kind}`, html: `
 const ICONS = { pickup: icon('pickup', 'A'), destination: icon('destination', 'B'), car: icon('car', '') };
 const NAMES = { pickup: 'Pickup', destination: 'Destination', car: 'Driver' };
 
-export default function Map({ pickup, destination, car, path, approachPath, onPick, fitKey }) {
+export default function Map({ pickup, destination, car, me, path, approachPath, onPick, fitKey }) {
   const box = useRef(null);
   const map = useRef(null);
   const layers = useRef({});
@@ -52,6 +52,16 @@ export default function Map({ pickup, destination, car, path, approachPath, onPi
     lines.forEach((line) => line.addTo(map.current));
     return () => lines.forEach((line) => line.remove());
   }, [path, approachPath]);
+
+  // The rider's own dot, with a circle for how sure the phone is.
+  useEffect(() => {
+    if (!me) return undefined;
+    const dot = L.layerGroup([
+      L.circle([me.lat, me.lng], { radius: Math.min(me.accuracy, 2000), stroke: false, fillColor: '#1767c2', fillOpacity: 0.14, interactive: false }),
+      L.circleMarker([me.lat, me.lng], { radius: 8, color: '#fff', weight: 3, fillColor: '#1767c2', fillOpacity: 1, interactive: false }),
+    ]).addTo(map.current);
+    return () => dot.remove();
+  }, [me]);
 
   // Move the view when the stage changes, not on every step of the car.
   const shown = useRef(null);

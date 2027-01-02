@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
-import { luggageSize, quoteFares } from '../server/core/fare.js';
+import { bagSize, quoteFares } from '../server/core/fare.js';
 import { distance, offset, pointAlong, shareLeft, thin } from '../server/core/geo.js';
 import { createRoutes } from '../server/core/routes.js';
 import { readConfig } from '../server/config.js';
@@ -24,21 +24,37 @@ test('thinning keeps both ends', () => {
   assert.deepEqual([short[0], short.at(-1)], [path[0], path.at(-1)]);
 });
 
+const TEN_KM = { distance: 10_000, duration: 1200 };
+const faresFor = (small, medium, large) => Object.fromEntries(quoteFares(TEN_KM, { small, medium, large }).map((f) => [f.vehicle, f.fare]));
+
 test('fares by hand: 10 km and 20 minutes', () => {
-  const fares = quoteFares({ distance: 10_000, duration: 1200 }, 'none');
-  assert.deepEqual(fares.map((f) => f.fare), [130, 170, 260]);
+  assert.deepEqual(faresFor(0, 0, 0), { scooter: 120, bike: 130, auto: 170, car: 260, carrier: 310 });
 });
 
-test('luggage adds its fee and rules out small vehicles', () => {
-  const fares = quoteFares({ distance: 10_000, duration: 1200 }, 'large');
-  assert.deepEqual(fares.map((f) => f.fare), [null, null, 310]);
+test('every bag adds its fee', () => {
+  assert.equal(faresFor(1, 2, 0).car, 260 + 2 * 20);
+  assert.equal(faresFor(1, 1, 1).carrier, 310 + 20 + 50);
 });
 
-test('measured luggage gets a size from both its length and its volume', () => {
-  assert.equal(luggageSize({ size: 'custom', length: 50, width: 40, height: 20 }), 'small');
-  assert.equal(luggageSize({ size: 'custom', length: 60, width: 10, height: 10 }), 'medium');
-  assert.equal(luggageSize({ size: 'custom', length: 50, width: 50, height: 50 }), 'large');
-  assert.throws(() => luggageSize({ size: 'custom', length: 130, width: 10, height: 10 }), /too big/);
+test('a vehicle is ruled out by one bag that is too big, or by too many bags', () => {
+  const open = (...bags) => Object.entries(faresFor(...bags)).filter(([, fare]) => fare !== null).map(([name]) => name);
+  assert.deepEqual(open(1, 0, 0), ['scooter', 'bike', 'auto', 'car', 'carrier']);
+  assert.deepEqual(open(2, 0, 0), ['scooter', 'auto', 'car', 'carrier']);
+  assert.deepEqual(open(0, 1, 0), ['scooter', 'auto', 'car', 'carrier']);
+  assert.deepEqual(open(0, 2, 0), ['auto', 'car', 'carrier']);
+  assert.deepEqual(open(0, 0, 1), ['car', 'carrier']);
+  assert.deepEqual(open(1, 0, 2), ['carrier']);
+  assert.deepEqual(open(0, 0, 5), []);
+  const why = (...bags) => quoteFares(TEN_KM, { small: bags[0], medium: bags[1], large: bags[2] }).find((f) => f.vehicle === 'auto').reason;
+  assert.equal(why(0, 0, 1), 'Too small for a large bag');
+  assert.equal(why(5, 0, 0), 'Not enough room for all your bags');
+});
+
+test('a measured bag gets a size from both its length and its volume', () => {
+  assert.equal(bagSize({ length: 50, width: 40, height: 20 }), 'small');
+  assert.equal(bagSize({ length: 60, width: 10, height: 10 }), 'medium');
+  assert.equal(bagSize({ length: 50, width: 50, height: 50 }), 'large');
+  assert.throws(() => bagSize({ length: 130, width: 10, height: 10 }), /too big/);
 });
 
 const answer = (body) => async () => ({ status: 200, json: async () => body });
