@@ -110,12 +110,13 @@ input[type='radio'] { width: 20px; min-height: 20px; height: 20px; padding: 0; a
 .pin-car { transition: transform 1s linear; }
 .leaflet-zoom-anim .pin-car { transition: none; }
 
-@media (max-width: 1000px) {
+@media (max-width: 1150px) {
   .start { padding-bottom: 46dvh; }
   .start-words { align-self: start; padding-block: 1.5rem 1rem; }
   .city { top: auto; height: 50dvh; }
   .city-view { mask-image: linear-gradient(to bottom, transparent, #000 22%); }
   .city-pause { bottom: 1rem; }
+  .start:has(.city[data-none]) { padding-bottom: 1.5rem; }
 }
 @media (max-width: 760px) {
   .rides { height: auto; min-height: 100dvh; grid-template: 42dvh auto / 1fr; gap: 0; padding: 0; }

@@ -194,8 +194,9 @@ function town(scene) {
 /**
  * Draws the town into `container`. `onPlace` gets where the auto is on screen and how far it still has to come.
  * `still` draws one picture only, for people who asked for less motion.
+ * `onLost` says when the graphics card drops the picture (true) and when it is back (false).
  */
-export function createCity(container, { still = false, onPlace } = {}) {
+export function createCity(container, { still = false, onPlace, onLost } = {}) {
   const renderer = new THREE.WebGLRenderer({ antialias: true, alpha: true, powerPreference: 'high-performance' });
   renderer.shadowMap.enabled = true;
   renderer.shadowMap.type = THREE.PCFShadowMap;
@@ -321,7 +322,7 @@ export function createCity(container, { still = false, onPlace } = {}) {
 
   const go = () => {
     cancelAnimationFrame(frame);
-    if (still || paused || gone || document.hidden) return;
+    if (still || paused || gone || lost || document.hidden) return;
     last = performance.now();
     frame = requestAnimationFrame(tick);
   };
@@ -329,7 +330,7 @@ export function createCity(container, { still = false, onPlace } = {}) {
   function resize() {
     const { clientWidth: w, clientHeight: h } = container;
     if (!w || !h) return;
-    wide = w > 1000;
+    wide = window.innerWidth > 1150; // the same width as in styles.css
     renderer.setPixelRatio(Math.min(window.devicePixelRatio, 1.75));
     renderer.setSize(w, h);
     camera.aspect = w / h;
@@ -345,6 +346,12 @@ export function createCity(container, { still = false, onPlace } = {}) {
     pointer.x = (event.clientX / window.innerWidth) * 2 - 1;
     pointer.y = (event.clientY / window.innerHeight) * 2 - 1;
   };
+  let lost = false;
+  const drop = () => { lost = true; go(); onLost?.(true); };
+  // Three.js sets itself up again but draws nothing, which shows when the town stands still.
+  const restore = () => { lost = false; draw(); go(); onLost?.(false); };
+  renderer.domElement.addEventListener('webglcontextlost', drop);
+  renderer.domElement.addEventListener('webglcontextrestored', restore);
   const watcher = new ResizeObserver(resize);
   watcher.observe(container);
   window.addEventListener('pointermove', point);
@@ -358,6 +365,8 @@ export function createCity(container, { still = false, onPlace } = {}) {
       gone = true;
       cancelAnimationFrame(frame);
       watcher.disconnect();
+      renderer.domElement.removeEventListener('webglcontextlost', drop);
+      renderer.domElement.removeEventListener('webglcontextrestored', restore);
       window.removeEventListener('pointermove', point);
       document.removeEventListener('visibilitychange', go);
       scene.traverse((item) => {

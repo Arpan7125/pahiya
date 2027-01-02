@@ -1,15 +1,18 @@
 import { useEffect, useRef, useState } from 'react';
 
+const possible = () => Boolean(window.WebGL2RenderingContext) && !navigator.connection?.saveData;
+
 /** The 3D town behind the start page. Decoration only: the page is complete without it. */
 export default function City() {
   const holder = useRef(null);
   const label = useRef(null);
   const city = useRef(null);
-  const [state, setState] = useState('waiting');
+  const [state, setState] = useState(() => (possible() ? 'waiting' : 'none'));
   const [paused, setPaused] = useState(false);
+  const [lost, setLost] = useState(false);
 
   useEffect(() => {
-    if (!window.WebGL2RenderingContext || navigator.connection?.saveData) return undefined;
+    if (!possible()) return undefined;
     const still = window.matchMedia('(prefers-reduced-motion: reduce)').matches;
     let left = false;
     // Three.js weighs more than the rest of the page, so the words and buttons come first.
@@ -18,6 +21,7 @@ export default function City() {
       let said = '';
       city.current = createCity(holder.current, {
         still,
+        onLost: setLost,
         onPlace({ x, y, metres }) {
           const tag = label.current;
           if (!tag) return;
@@ -27,7 +31,7 @@ export default function City() {
         },
       });
       setState(still ? 'still' : 'moving');
-    }).catch((problem) => console.warn('The 3D town could not start.', problem));
+    }).catch((problem) => { console.warn('The 3D town could not start.', problem); if (!left) setState('none'); });
     return () => {
       left = true;
       city.current?.dispose();
@@ -37,10 +41,10 @@ export default function City() {
 
   return (
     <>
-      <div className="city" data-ready={state !== 'waiting' || undefined} aria-hidden="true">
+      <div className="city" data-ready={(['still', 'moving'].includes(state) && !lost) || undefined} data-none={state === 'none' || undefined} aria-hidden="true">
         <div className="city-view" ref={holder}><span className="city-label" ref={label} /></div>
       </div>
-      {state === 'moving' && (
+      {state === 'moving' && !lost && (
         <button type="button" className="city-pause" onClick={() => { city.current?.setPaused(!paused); setPaused(!paused); }}>
           {paused ? 'Play the animation' : 'Pause the animation'}
         </button>
